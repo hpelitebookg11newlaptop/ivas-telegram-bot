@@ -1,4 +1,14 @@
-"""Public multi-user iVAS Telegram bot.
+"""DEPRECATED — kept as a fallback only. The live bot is now the
+Supabase Edge Function (supabase/functions/telegram-bot), deployed
+per DEPLOY-SUPABASE-ONLY.md. Do not start this file while the
+Supabase bot is live: long-polling and the Telegram webhook fight
+over updates (409 Conflict) and users can get double or lost replies.
+Rollback only: delete the Telegram webhook, then resume the Render
+service that runs this file. Its button labels are the OLD ones
+("My numbers" / "Live SMS" / ...); the Supabase bot uses the premium
+labels (GET NUMBER / 2FA ONLINE / ...).
+
+Public multi-user iVAS Telegram bot.
 
 Main admin: Abirul Islam Abir (Telegram ID from ADMIN_TELEGRAM_ID,
 default 7052377724 — the owner's chat ID, verified 2026-11-29).
