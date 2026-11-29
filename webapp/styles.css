@@ -1,0 +1,235 @@
+/* Fast Forward Mini App — coloured premium UI.
+   Colours are REAL here: this is a Web App (plain HTML/CSS), so the
+   buttons can be blue, green and red exactly like the reference
+   screenshot. Telegram's inline-keyboard buttons cannot be coloured
+   — that is why this page exists. */
+
+:root {
+  --bg: #0e1621;
+  --card: #17212b;
+  --card-2: #1e2c3a;
+  --text: #ffffff;
+  --muted: #8a9aa8;
+  --blue: #2481cc;
+  --blue-dark: #1b6db3;
+  --green: #31b545;
+  --green-dark: #259a38;
+  --red: #e53935;
+  --red-dark: #c62828;
+  --grey: #3a4a5a;
+  --border: #2b3a4a;
+  --radius: 14px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+body { min-height: 100vh; }
+
+.app {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 14px 14px 28px;
+}
+
+/* Welcome card */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 18px 16px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.brand {
+  display: inline-block;
+  font-weight: 800;
+  letter-spacing: 1px;
+  font-size: 15px;
+  border: 2px solid #5b7a99;
+  border-radius: 8px;
+  padding: 4px 12px;
+  margin-bottom: 12px;
+}
+
+.card h1 {
+  font-size: 19px;
+  line-height: 1.35;
+  margin: 0 0 8px;
+}
+
+.card .sub {
+  font-size: 15px;
+  line-height: 1.5;
+  margin: 0 0 10px;
+  color: #d7e2ec;
+}
+
+.card .premium {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0 0 10px;
+}
+
+.user-chip {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* Button grid — 2 columns, big rounded coloured buttons */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.btn {
+  border: none;
+  border-radius: var(--radius);
+  padding: 16px 10px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.3px;
+  color: #fff;
+  cursor: pointer;
+  text-align: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.05s ease, filter 0.1s ease;
+}
+
+.btn:active { transform: scale(0.97); filter: brightness(1.15); }
+.btn:disabled { opacity: 0.55; cursor: default; }
+
+.btn-blue { background: var(--blue); }
+.btn-blue:active { background: var(--blue-dark); }
+.btn-green { background: var(--green); }
+.btn-green:active { background: var(--green-dark); }
+.btn-red { background: var(--red); }
+.btn-red:active { background: var(--red-dark); }
+.btn-grey { background: var(--grey); }
+
+.btn-wide { grid-column: 1 / -1; }
+
+.btn-small {
+  padding: 10px 14px;
+  font-size: 14px;
+  border-radius: 10px;
+}
+
+/* Panels */
+.panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+.hidden { display: none; }
+
+.panel label {
+  display: block;
+  font-size: 14px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.search-row { display: flex; gap: 8px; }
+
+.search-row input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card-2);
+  color: var(--text);
+  padding: 11px 12px;
+  font-size: 15px;
+  outline: none;
+}
+
+.search-row input:focus { border-color: var(--blue); }
+
+.results-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.results-head h2 {
+  font-size: 16px;
+  margin: 0;
+}
+
+#results-body { font-size: 14px; line-height: 1.55; word-break: break-word; }
+
+#results-body .row {
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+
+#results-body .otp {
+  display: inline-block;
+  background: #1d7a33;
+  color: #fff;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: 2px;
+  border-radius: 8px;
+  padding: 4px 10px;
+  margin-top: 6px;
+}
+
+#results-body .num {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+#results-body code {
+  background: var(--card-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 6px;
+  word-break: break-all;
+}
+
+#results-body .range-btn {
+  display: block;
+  width: 100%;
+  margin-bottom: 8px;
+}
+
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.center { text-align: center; }
+
+.notice {
+  border-left: 4px solid var(--red);
+  background: #2b1a1a;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.notice.green { border-left-color: var(--green); background: #16281c; }
+.notice.blue { border-left-color: var(--blue); background: #12283d; }
+
+.foot { text-align: center; margin-top: 6px; }
+.foot a { color: #5eb1ef; text-decoration: none; }
+.foot p { margin: 4px 0; }

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fast Forward — Number &amp; OTP Service</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- Welcome card — same layout as the reference screenshot -->
+  <header class="card">
+    <div class="brand">🔥 NUMBER BOT</div>
+    <h1>🌐 Welcome to Number &amp; OTP Service</h1>
+    <p class="sub">✅ Choose an option below<br>to continue using the bot.</p>
+    <p class="premium">💎 Premium OTP Service</p>
+    <p class="user-chip" id="user-chip">👤 Loading…</p>
+  </header>
+
+  <!-- Coloured premium buttons — real colours, because this is a
+       Web App (HTML/CSS). Telegram inline buttons cannot be coloured;
+       this page can. -->
+  <main class="grid" id="menu">
+    <button class="btn btn-blue" data-action="numbers">📱 GET NUMBER</button>
+    <button class="btn btn-blue" data-action="search">🔍 Search Number</button>
+    <button class="btn btn-green" data-action="stats">📊 TRAFFIC</button>
+    <button class="btn btn-blue" data-action="live">⚡ 2FA ONLINE</button>
+    <button class="btn btn-green" data-action="refer">🎁 Refer</button>
+    <button class="btn btn-red" data-action="withdrawal">📅 WITHDRAWAL</button>
+    <button class="btn btn-blue" data-action="balance">💰 Balance</button>
+    <button class="btn btn-blue btn-wide" data-action="support">👥 SUPPORT</button>
+  </main>
+
+  <!-- Search box (shown only for Search Number) -->
+  <section class="panel hidden" id="search-panel">
+    <label for="search-input">Search your SMS</label>
+    <div class="search-row">
+      <input id="search-input" type="text" placeholder="Number, sender, text or OTP…" autocomplete="off">
+      <button class="btn btn-blue btn-small" id="search-go">🔍 Search</button>
+    </div>
+  </section>
+
+  <!-- Results -->
+  <section class="panel hidden" id="results-panel">
+    <div class="results-head">
+      <h2 id="results-title">Results</h2>
+      <button class="btn btn-grey btn-small" id="results-close">✕ Close</button>
+    </div>
+    <div id="results-body"><p class="muted">Nothing here yet.</p></div>
+  </section>
+
+  <footer class="foot">
+    <p>⚡ Fast Forward • <a href="https://t.me/fastforward69_Bot" target="_blank" rel="noopener">@fastforward69_Bot</a></p>
+    <p class="muted small">Your numbers and SMS are yours only — never shared with other users.</p>
+  </footer>
+
+</div>
+<script src="app.js"></script>
+</body>
+</html>
