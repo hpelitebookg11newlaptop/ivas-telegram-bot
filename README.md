@@ -280,11 +280,21 @@ web page opened inside Telegram from the bot.
   Telegram `initData` server-side (HMAC with the bot token) on every
   request and returns only that user's own data. No secret is in the
   webapp code. No new tables.
-- Buttons (real CSS colours): GET NUMBER blue, Search Number blue,
-  TRAFFIC green, 2FA ONLINE blue, Refer green, WITHDRAWAL red,
-  Balance blue, SUPPORT blue (full width). Refer and WITHDRAWAL are
-  honest: there is no referral system and no withdrawal/payments in
-  this bot — the app says so when tapped.
+- Buttons (real CSS colours, 8 menus — ONLY this bot's real menus):
+  GET NUMBER blue, Search Number blue, TRAFFIC green, 2FA ONLINE
+  blue, Balance blue, Webhook green, Account blue, SUPPORT blue
+  (full width).
+  The reference screenshot was only an example for the coloured
+  look: its Refer and WITHDRAWAL menus are NOT in this bot (no
+  referral system, no wallet/withdrawal), so they are not in the
+  app at all. Each button does its real job: GET NUMBER → ranges
+  and numbers, Search Number → SMS search, TRAFFIC → stats,
+  2FA ONLINE → live SMS/OTP, Balance → earnings, Webhook → your
+  personal fast-OTP webhook URL with Copy, Account → your iVAS
+  account info (GET /account — older-docs endpoint; if the current
+  API has no such endpoint the app says so honestly instead of
+  faking it), SUPPORT → help, with a direct link to message the
+  admin @Dark_Error_69 (https://t.me/Dark_Error_69).
 - The bot's /start menu gained a `🚀 Open App` button (web_app).
 - Deploy: see `DEPLOY-MINIAPP.md`. NOT live until GitHub Pages is
   enabled, webapp-api is deployed, and BotFather's Menu Button is set.
