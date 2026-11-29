@@ -7,7 +7,16 @@
  *
  * API: POST https://iypahipohifnfikdvojf.supabase.co/functions/v1/webapp-api
  *   body: { initData, action, params }
- *   actions: me, numbers, range, live, search, stats, balance, account, webhook
+ *   actions: me, numbers, list_ranges, range, live, search,
+ *            add_range, remove_range
+ *
+ * Final menu (7): My Number (numbers), Live SMS (live),
+ *   Search Number (search, last 24 hours only), Add Range
+ *   (add_range), Remove Range (remove_range), Support (support),
+ *   Join Channel (plain link to https://t.me/Dark_Error_Channel).
+ * Chat bot commands (/numbers, /live, /search, /stats, /help,
+ * /account, /balance, /webhook) are unchanged — only this menu
+ * changed.
  */
 
 (function () {
@@ -72,10 +81,13 @@
       return "⚠️ iVAS did not answer. Please try again in a minute.";
     }
     if (code === "ivas_no_account") {
-      return "ℹ️ iVAS has no /account endpoint in the current API docs (it was in an older version). Your numbers, stats and earnings are under GET NUMBER, TRAFFIC and Balance.";
+      return "ℹ️ iVAS has no /account endpoint in the current API docs (it was in an older version). Your numbers are under My Number.";
     }
     if (code === "empty_query") {
       return "Type something to search for first.";
+    }
+    if (code === "empty_range") {
+      return "Type a range name first (for example: ALGERIA 7778).";
     }
     return "⚠️ Something went wrong. Please try again.";
   }
@@ -97,47 +109,29 @@
     return html + "</div>";
   }
 
-  function statsHtml(stats, title) {
-    var html = "<h3>" + esc(title) + "</h3>";
-    var keys = Object.keys(stats || {});
-    if (!keys.length) return html + '<p class="muted">No statistics returned for this period yet.</p>';
-    keys.forEach(function (k) {
-      var v = stats[k];
-      if (v == null) return;
-      if (Array.isArray(v)) {
-        html += "<p><b>" + esc(k) + ":</b></p>";
-        v.slice(0, 10).forEach(function (item) {
-          html += "<p>• " + esc(typeof item === "object" ? JSON.stringify(item) : item) + "</p>";
-        });
-      } else if (typeof v === "object") {
-        html += "<p><b>" + esc(k) + ":</b> " + esc(JSON.stringify(v)) + "</p>";
-      } else {
-        html += "<p><b>" + esc(k) + ":</b> " + esc(v) + "</p>";
-      }
-    });
-    return html;
-  }
-
   /* ---- Actions ---- */
 
   function doNumbers() {
-    showLoading("📱 Your numbers");
+    showLoading("📱 My Number");
     api("numbers").then(function (r) {
-      if (!r.ok) return showError("📱 Your numbers", friendlyError(r.error));
+      if (!r.ok) return showError("📱 My Number", friendlyError(r.error));
       var d = r.data || {};
-      if (!d.total) {
-        return showResults("📱 Your numbers",
-          '<p class="muted">You have no numbers allocated yet. iVAS allocates numbers.</p>');
+      if (!(d.ranges || []).length) {
+        return showResults("📱 My Number",
+          '<p class="muted">You have no ranges in your panel yet. ' +
+          "Ranges iVAS allocates appear here automatically — or tap " +
+          "<b>Add Range</b> to add a range name yourself.</p>");
       }
       var html = "<p>You have <b>" + esc(d.total) + "</b> numbers in <b>" +
         esc((d.ranges || []).length) + "</b> ranges. Tap a range to see its numbers:</p>";
       (d.ranges || []).forEach(function (rg) {
         html += '<button class="btn btn-blue range-btn" data-range="' + esc(rg.name) + '">' +
-          esc(rg.name) + " (" + esc(rg.count) + ")</button>";
+          esc(rg.name) + " (" + esc(rg.count) + ")" +
+          (rg.custom ? " • custom" : "") + "</button>";
       });
-      showResults("📱 Your numbers", html);
+      showResults("📱 My Number", html);
       bindRangeButtons();
-    }).catch(function () { showError("📱 Your numbers", friendlyError("server_error")); });
+    }).catch(function () { showError("📱 My Number", friendlyError("server_error")); });
   }
 
   function bindRangeButtons() {
@@ -181,16 +175,16 @@
   }
 
   function doLive() {
-    showLoading("⚡ 2FA ONLINE — latest SMS");
+    showLoading("⚡ Live SMS — latest SMS");
     api("live").then(function (r) {
-      if (!r.ok) return showError("⚡ 2FA ONLINE", friendlyError(r.error));
+      if (!r.ok) return showError("⚡ Live SMS", friendlyError(r.error));
       var msgs = (r.data && r.data.messages) || [];
       if (!msgs.length) {
-        return showResults("⚡ 2FA ONLINE",
+        return showResults("⚡ Live SMS",
           '<p class="muted">No SMS yet today. New SMS will appear here.</p>');
       }
-      showResults("⚡ 2FA ONLINE — latest SMS", msgs.map(messageHtml).join(""));
-    }).catch(function () { showError("⚡ 2FA ONLINE", friendlyError("server_error")); });
+      showResults("⚡ Live SMS — latest SMS", msgs.map(messageHtml).join(""));
+    }).catch(function () { showError("⚡ Live SMS", friendlyError("server_error")); });
   }
 
   function doSearch(q) {
@@ -200,68 +194,98 @@
       var rows = (r.data && r.data.results) || [];
       if (!rows.length) {
         return showResults("🔍 Search results",
-          '<p class="muted">No saved SMS found for ' + esc(q) + ' yet.</p>');
+          '<p class="muted">No SMS in the last 24 hours for ' + esc(q) +
+          ' yet. iVAS keeps about 1 day of history, so older SMS cannot be searched.</p>');
       }
-      showResults("🔍 Results for " + q, rows.map(messageHtml).join(""));
+      showResults("🔍 Results for " + q + " (last 24 hours)", rows.map(messageHtml).join(""));
     }).catch(function () { showError("🔍 Search results", friendlyError("server_error")); });
   }
 
-  function doStats() {
-    showLoading("📊 TRAFFIC — stats");
-    api("stats").then(function (r) {
-      if (!r.ok) return showError("📊 TRAFFIC", friendlyError(r.error));
-      showResults("📊 TRAFFIC — last 7 days", statsHtml((r.data && r.data.stats) || {}, "Stats"));
-    }).catch(function () { showError("📊 TRAFFIC", friendlyError("server_error")); });
+  /* ---- Add Range: type a range name, add it to your own panel.
+     The name is stored per user; My Number shows the LIVE iVAS
+     count for it (0 if iVAS has no numbers under that name).
+     Adding a name you hid before un-hides it. The bot cannot
+     allocate a range — iVAS does that, and new iVAS ranges appear
+     in My Number automatically. ---- */
+
+  function doAddRange() {
+    showResults("➕ Add Range",
+      '<p>Type a range name to add it to your panel (for example: ' +
+      "<b>ALGERIA 7778</b>).</p>" +
+      '<div class="search-row">' +
+      '<input id="addrange-input" type="text" placeholder="Range name…" autocomplete="off">' +
+      '<button class="btn btn-green btn-small" id="addrange-go">➕ Add</button>' +
+      "</div>" +
+      '<p class="muted small">The panel will show how many numbers iVAS ' +
+      "currently has for that name (0 if none). iVAS allocates ranges — " +
+      "the bot cannot create one; new iVAS ranges appear in My Number on their own.</p>");
+    var input = document.getElementById("addrange-input");
+    input.focus();
+    document.getElementById("addrange-go").addEventListener("click", function () {
+      var name = input.value.trim();
+      if (!name) return showError("➕ Add Range", friendlyError("empty_range"));
+      showLoading("➕ Add Range");
+      api("add_range", { range: name }).then(function (r) {
+        if (!r.ok) return showError("➕ Add Range", friendlyError(r.error));
+        showResults("➕ Add Range",
+          '<div class="notice green"><b>' + esc(name) + "</b> added to your panel.</div>" +
+          '<p><a href="#" id="addrange-goto">Open My Number →</a></p>');
+        document.getElementById("addrange-goto").addEventListener("click", function (e) {
+          e.preventDefault();
+          doNumbers();
+        });
+      }).catch(function () { showError("➕ Add Range", friendlyError("server_error")); });
+    });
+    input.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") document.getElementById("addrange-go").click();
+    });
   }
 
-  function doBalance() {
-    showLoading("💰 Balance");
-    api("balance").then(function (r) {
-      if (!r.ok) return showError("💰 Balance", friendlyError(r.error));
-      showResults("💰 Balance — last 30 days",
-        statsHtml((r.data && r.data.stats) || {}, "Earnings") +
-        '<p class="muted small">Note: the iVAS API has no live wallet-balance field. ' +
-        "The exact balance is in the iVAS portal dashboard.</p>");
-    }).catch(function () { showError("💰 Balance", friendlyError("server_error")); });
-  }
+  /* ---- Remove Range: list every range in the panel with an X.
+     X on a live iVAS range only HIDES it from the panel — the
+     numbers stay in the iVAS account. X on a custom range deletes
+     that custom range. Add Range can bring a hidden range back. ---- */
 
-  function doAccount() {
-    showLoading("👤 My iVAS Account");
-    api("account").then(function (r) {
-      if (!r.ok) return showError("👤 My iVAS Account", friendlyError(r.error));
-      var account = (r.data && r.data.account) || {};
-      if (!Object.keys(account).length) {
-        return showResults("👤 My iVAS Account",
-          '<p class="muted">iVAS returned no account info for this key.</p>');
+  function doRemoveRange() {
+    showLoading("✕ Remove Range");
+    api("list_ranges").then(function (r) {
+      if (!r.ok) return showError("✕ Remove Range", friendlyError(r.error));
+      var ranges = (r.data && r.data.ranges) || [];
+      if (!ranges.length) {
+        return showResults("✕ Remove Range",
+          '<p class="muted">No ranges in your panel to remove.</p>');
       }
-      showResults("👤 My iVAS Account", statsHtml(account, "Account"));
-    }).catch(function () { showError("👤 My iVAS Account", friendlyError("server_error")); });
+      var html = "<p>Tap ✕ beside a range to remove it from your panel:</p>";
+      ranges.forEach(function (rg) {
+        html += '<div class="row"><span class="num">' + esc(rg.name) + " (" + esc(rg.count) + ")" +
+          (rg.custom ? " • custom" : "") + '</span> ' +
+          '<button class="btn btn-grey btn-small" data-remove-range="' + esc(rg.name) +
+          '">✕ Remove</button></div>';
+      });
+      html += '<p class="muted small">Removing only hides the range from this ' +
+        "panel — the numbers stay in your iVAS account. Add Range can bring a hidden range back.</p>";
+      showResults("✕ Remove Range", html);
+      resultsBody.querySelectorAll("[data-remove-range]").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var name = b.getAttribute("data-remove-range");
+          api("remove_range", { range: name }).then(function (r2) {
+            if (!r2.ok) return showError("✕ Remove Range", friendlyError(r2.error));
+            doRemoveRange();
+          }).catch(function () { showError("✕ Remove Range", friendlyError("server_error")); });
+        });
+      });
+    }).catch(function () { showError("✕ Remove Range", friendlyError("server_error")); });
   }
 
-  function doWebhook() {
-    showLoading("⚡ Your fast-OTP webhook");
-    api("webhook").then(function (r) {
-      if (!r.ok) return showError("⚡ Webhook", friendlyError(r.error));
-      var url = (r.data && r.data.url) || "";
-      showResults("⚡ Your personal fast-OTP webhook",
-        '<p>Set this URL once in <b>your own</b> iVAS portal (Developer → Webhooks), ' +
-        "tick <b>message.received</b>, <b>number.assigned</b>, <b>number.removed</b>, and Save. " +
-        "OTPs then arrive in about 5–20 seconds.</p>" +
-        "<p><code>" + esc(url) + '</code></p>' +
-        '<button class="btn btn-blue" id="copy-webhook">📋 Copy webhook URL</button>');
-      var b = document.getElementById("copy-webhook");
-      if (b) b.addEventListener("click", function () { copyText(url); });
-    }).catch(function () { showError("⚡ Webhook", friendlyError("server_error")); });
-  }
-
-  /* ---- Support: opens help with a direct link to the admin ---- */
+  /* ---- Support: opens help with a direct link to the admin.
+     Tapping the admin's name opens the admin's inbox. ---- */
 
   function doSupport() {
-    showResults("👥 SUPPORT",
+    showResults("👥 Support",
       '<div class="notice blue"><b>Need help?</b><br>' +
       "Send /help in the bot chat for the command list, or message the admin directly: " +
-      '<a href="https://t.me/Dark_Error_69" target="_blank" rel="noopener">@Dark_Error_69</a> ' +
-      "(Telegram ID 7052377724). " +
+      '<a href="https://t.me/Dark_Error_69" target="_blank" rel="noopener"><b>@Dark_Error_69</b></a><br>' +
+      "Telegram ID: <b>7052377724</b>. " +
       "If the app shows an error, close it and open it again from the bot.</div>" +
       '<p><a href="' + BOT_URL + '" target="_blank" rel="noopener">Open @fastforward69_Bot →</a></p>');
   }
@@ -301,12 +325,10 @@
       searchInput.focus();
       searchPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     },
-    stats: doStats,
     live: doLive,
-    balance: doBalance,
-    account: doAccount,
+    addrange: doAddRange,
+    removerange: doRemoveRange,
     support: doSupport,
-    webhook: doWebhook,
   };
 
   document.querySelectorAll("#menu [data-action]").forEach(function (btn) {
