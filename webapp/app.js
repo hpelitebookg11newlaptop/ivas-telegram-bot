@@ -7,7 +7,7 @@
  *
  * API: POST https://iypahipohifnfikdvojf.supabase.co/functions/v1/webapp-api
  *   body: { initData, action, params }
- *   actions: me, numbers, range, live, search, stats, balance, webhook
+ *   actions: me, numbers, range, live, search, stats, balance, account, webhook
  */
 
 (function () {
@@ -70,6 +70,9 @@
     }
     if (code === "ivas_error") {
       return "⚠️ iVAS did not answer. Please try again in a minute.";
+    }
+    if (code === "ivas_no_account") {
+      return "ℹ️ iVAS has no /account endpoint in the current API docs (it was in an older version). Your numbers, stats and earnings are under GET NUMBER, TRAFFIC and Balance.";
     }
     if (code === "empty_query") {
       return "Type something to search for first.";
@@ -197,7 +200,7 @@
       var rows = (r.data && r.data.results) || [];
       if (!rows.length) {
         return showResults("🔍 Search results",
-          '<p class="muted">No saved SMS found for “' + esc(q) + "” yet.</p>");
+          '<p class="muted">No saved SMS found for “' + esc(q) + "” yet.</p>');
       }
       showResults("🔍 Results for “" + q + "”", rows.map(messageHtml).join(""));
     }).catch(function () { showError("🔍 Search results", friendlyError("server_error")); });
@@ -222,6 +225,19 @@
     }).catch(function () { showError("💰 Balance", friendlyError("server_error")); });
   }
 
+  function doAccount() {
+    showLoading("👤 My iVAS Account");
+    api("account").then(function (r) {
+      if (!r.ok) return showError("👤 My iVAS Account", friendlyError(r.error));
+      var account = (r.data && r.data.account) || {};
+      if (!Object.keys(account).length) {
+        return showResults("👤 My iVAS Account",
+          '<p class="muted">iVAS returned no account info for this key.</p>');
+      }
+      showResults("👤 My iVAS Account", statsHtml(account, "Account"));
+    }).catch(function () { showError("👤 My iVAS Account", friendlyError("server_error")); });
+  }
+
   function doWebhook() {
     showLoading("⚡ Your fast-OTP webhook");
     api("webhook").then(function (r) {
@@ -238,29 +254,14 @@
     }).catch(function () { showError("⚡ Webhook", friendlyError("server_error")); });
   }
 
-  /* ---- Display-only buttons: honest, no invented features ---- */
-
-  function doRefer() {
-    showResults("🎁 Refer",
-      '<div class="notice green"><b>Refer is not available yet.</b><br>' +
-      "There is no referral reward system in this bot. " +
-      "To invite a friend, send them this bot — " +
-      '<a href="' + BOT_URL + '" target="_blank" rel="noopener">@fastforward69_Bot</a> — ' +
-      "and the admin will approve them. Each approved user only ever sees their own iVAS account.</div>");
-  }
-
-  function doWithdrawal() {
-    showResults("📅 WITHDRAWAL",
-      '<div class="notice"><b>Withdrawal is not available.</b><br>' +
-      "This bot has no wallet, no balance to withdraw, and no payments. " +
-      "It only shows your numbers, SMS/OTPs and iVAS statistics. " +
-      "Your earnings are paid and shown in the iVAS portal itself.</div>");
-  }
+  /* ---- Support: opens help with a direct link to the admin ---- */
 
   function doSupport() {
     showResults("👥 SUPPORT",
       '<div class="notice blue"><b>Need help?</b><br>' +
-      "Send /help in the bot chat for the command list, or message the admin from the bot. " +
+      "Send /help in the bot chat for the command list, or message the admin directly: " +
+      '<a href="https://t.me/Dark_Error_69" target="_blank" rel="noopener">@Dark_Error_69</a> ' +
+      "(Telegram ID 7052377724). " +
       "If the app shows an error, close it and open it again from the bot.</div>" +
       '<p><a href="' + BOT_URL + '" target="_blank" rel="noopener">Open @fastforward69_Bot →</a></p>');
   }
@@ -302,9 +303,8 @@
     },
     stats: doStats,
     live: doLive,
-    refer: doRefer,
-    withdrawal: doWithdrawal,
     balance: doBalance,
+    account: doAccount,
     support: doSupport,
     webhook: doWebhook,
   };
