@@ -1,0 +1,33 @@
+# Render free web service for the iVAS Telegram bot.
+# Deploy: Render Dashboard > New > Web Service > connect this repo/folder,
+# or use the Blueprint below. All secrets are set in Render > Environment
+# (sync: false), never in this file.
+services:
+  - type: web
+    name: ivas-telegram-bot
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python -m bot.main
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.3
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_TELEGRAM_ID
+        value: "7052377724"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: BOT_ENCRYPTION_KEY
+        sync: false
+      - key: IVAS_API_KEY_ADMIN
+        sync: false
+      - key: POLL_INTERVAL_SECONDS
+        value: "60"
+      - key: ENABLE_POLLER
+        value: "0"
+      - key: CRON_SECRET
+        sync: false
+      # WEBHOOK_URL: leave unset for long-polling (default).
