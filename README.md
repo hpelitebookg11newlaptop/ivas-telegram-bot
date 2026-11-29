@@ -267,3 +267,24 @@ Fast Forward বটটাই ব্যবহার করা ভালো, ক�
   delivery with a real SMS, and the 10-second poller end to end.
   Supabase: the 4 tables were applied and the service key issue was
   fixed with GRANTs during deploy. See TESTS.md.
+
+## Mini App (coloured buttons) — added 2026-11-29
+
+Telegram inline buttons cannot be coloured (the Bot API has no
+colour field), so the coloured UI lives in a Mini App — a static
+web page opened inside Telegram from the bot.
+
+- Page: `webapp/` (`index.html`, `styles.css`, `app.js`), hosted free
+  on GitHub Pages: https://hpelitebookg11newlaptop.github.io/ivas-telegram-bot/webapp/
+- Backend: `supabase/functions/webapp-api/index.ts` — validates
+  Telegram `initData` server-side (HMAC with the bot token) on every
+  request and returns only that user's own data. No secret is in the
+  webapp code. No new tables.
+- Buttons (real CSS colours): GET NUMBER blue, Search Number blue,
+  TRAFFIC green, 2FA ONLINE blue, Refer green, WITHDRAWAL red,
+  Balance blue, SUPPORT blue (full width). Refer and WITHDRAWAL are
+  honest: there is no referral system and no withdrawal/payments in
+  this bot — the app says so when tapped.
+- The bot's /start menu gained a `🚀 Open App` button (web_app).
+- Deploy: see `DEPLOY-MINIAPP.md`. NOT live until GitHub Pages is
+  enabled, webapp-api is deployed, and BotFather's Menu Button is set.

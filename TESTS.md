@@ -135,3 +135,23 @@ python3 -m py_compile bot/*.py
 # cases listed above (OTP, Fernet round-trip, parse_numbers /
 # parse_messages with both shapes, secret scan).
 ```
+
+## Mini App (webapp + webapp-api) — 2026-11-29, code-only
+
+- `node --check webapp/app.js` passes; `index.html` parses (html.parser).
+- initData validation (Node harness, Deno stub, real HMAC via node:crypto):
+  valid initData accepted with the right user id; tampered user
+  rejected; stale auth_date (>24h) rejected; missing hash rejected;
+  wrong bot token rejected.
+- Fernet round-trip in webapp-api (WebCrypto): encrypt then decrypt
+  returns the original key; wrong key rejected. (Cross-compat with
+  the Python bot was already proven for telegram-bot, same code.)
+- OTP extraction 7/7 (same helper as telegram-bot).
+- Every `data-action` button in index.html maps to a handler in
+  app.js: numbers, search, stats, live, refer, withdrawal, balance,
+  support (plus webhook via the /webhook flow in the bot).
+- Secret scan clean: no real `sk_live_` value, bot token, or `whsec_`
+  value in webapp/, webapp-api, or the changed files.
+- NOT live-tested yet: GitHub Pages serving the page, webapp-api
+  deploy, BotFather Menu Button, and a real SMS in the Mini App's
+  2FA ONLINE view.
