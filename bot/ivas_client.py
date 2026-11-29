@@ -1,16 +1,23 @@
 """Read-only client for the iVAS API.
 
 Current docs (verified 2026-11-29) — base https://www.ivasms.com/api/v1,
-Bearer auth, only these GET endpoints:
+only these GET endpoints:
     GET /numbers    (range_name, per_page 1-100 default 20, page)
     GET /statistics (start_date, end_date up to 92 days, group_by day/week/month)
     GET /messages   (number, start_date/end_date up to 31 days, per_page 1-200)
-Rate limit: 10 requests/minute per account, 2000 per 20 minutes per IP.
+Rate limit (portal docs): 60 requests/minute per account.
 
-An earlier docs version showed X-API-Key auth and GET /account,
-/messages/{id}, /earnings, /earnings/summary with 60/min. This client
-therefore:
-  * always sends Bearer auth (current docs),
+Auth note — the portal docs have shown both schemes, and they have
+changed between checks. Live test 2026-11-29 proved Bearer auth
+works (GET /numbers, /messages, /statistics all HTTP 200) while the
+same key sent as X-API-Key returned 401, so this client sends
+Bearer. Do NOT switch to X-API-Key on docs alone without re-testing
+live. The poller uses 6 requests/min per user (10s interval), which
+is inside BOTH the 60/min portal limit and the older 10/min limit
+seen in earlier docs, so the interval is safe under either reading.
+
+This client therefore:
+  * always sends Bearer auth (live-verified),
   * tolerates both response shapes (a bare list, or a dict holding the
     list under data / items / results / numbers / messages, or a dict
     with a "success" field),
@@ -186,7 +193,7 @@ class IvasClient:
             out.extend(batch)
             if len(batch) < 100:
                 break
-            await asyncio.sleep(6)  # stay inside 10 req/min per account
+            await asyncio.sleep(6)  # gentle pacing between pages
         return out
 
     async def get_messages(self, number: str | None = None, per_page: int = 50) -> list[dict]:

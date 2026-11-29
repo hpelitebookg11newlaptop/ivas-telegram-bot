@@ -13,19 +13,28 @@ How it works
   encrypted (Fernet, BOT_ENCRYPTION_KEY) and is never echoed back.
 * Every user only ever sees their own numbers / messages / earnings.
   All data is isolated by telegram_id in Supabase.
-* Live SMS / OTP arrive through iVAS's OWN forwarding, which is
-  already ON for this account (verified 2026-11-29: 15
-  number-assigned deliveries Sent / HTTP 200). Do NOT rely on
-  24-hour polling: Render free spins a web service down after
-  15 minutes idle, has no free background worker, and only
-  750 instance hours/month, so a 24h poller would sleep and miss
-  OTPs. This bot is ON-DEMAND instead: /numbers, /live, /search
-  and /stats each fetch fresh data from iVAS when the user asks,
-  and the answer is saved to Supabase for search.
-* A background poller exists but is OFF by default
-  (ENABLE_POLLER=1 turns it on, local dev only). POST /poll-now
-  (header X-Cron-Secret) triggers exactly one poll cycle and is
-  the only way the poller runs on Render free.
+* FAST PATH (primary): the Supabase Edge Function
+  (supabase/functions/ivas-webhook) receives iVAS webhooks
+  (message.received, 5-20s) and forwards the SMS/OTP to ONLY the
+  user who owns that number. Each approved user enables it in
+  THEIR OWN iVAS portal (Developer > Webhooks) with their personal
+  webhook URL from /webhook. The webhook does not depend on Render
+  being awake. iVAS's own Telegram forwarding (already ON for the
+  admin account, verified 2026-11-29: 15 number-assigned deliveries
+  Sent / HTTP 200) is a second, independent fast path for the admin.
+* FALLBACK: a background poller checks GET /messages per approved
+  user every POLL_INTERVAL_SECONDS (default 10s = 6 req/min per
+  user, inside the portal limit of 60 req/min per account, users
+  staggered 6s apart). It is OFF by default on Render free
+  (ENABLE_POLLER=1 turns it on, local dev only), because Render
+  free spins a web service down after 15 minutes idle, has no free
+  background worker, and only 750 instance hours/month. A 24h
+  poller alone would sleep and miss OTPs, and keeping it awake
+  with 5-minute pings would use ~720h/month, near the cap. POST
+  /poll-now (header X-Cron-Secret) triggers exactly one poll cycle.
+* ON-DEMAND still works when both fast paths are off: /numbers,
+  /live, /search and /stats each fetch fresh data from iVAS when the
+  user asks, and the answer is saved to Supabase for search.
 * The bot CANNOT add or remove numbers: the iVAS API is read-only
   (GET only) and the portal has no Add control. Removing a number
   is done in the iVAS portal with the Return button.
@@ -87,7 +96,14 @@ log = logging.getLogger("ivas_bot")
 # the message owner inside Telegram, never in a log line.
 
 ADMIN_ID = int(os.environ.get("ADMIN_TELEGRAM_ID", "7052377724"))
-POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL_SECONDS", "60"))
+# 10s per user = 6 requests/min per user, inside the portal limit of
+# 60 requests/min per iVAS account (and inside the older 10/min limit
+# seen in earlier docs). Users are staggered 6s apart in each cycle.
+POLL_INTERVAL = int(os.environ.get("POLL_INTERVAL_SECONDS", "10"))
+WEBHOOK_BASE_URL = os.environ.get(
+    "WEBHOOK_BASE_URL",
+    "https://iypahipohifnfikdvojf.supabase.co/functions/v1/ivas-webhook",
+)
 ENABLE_POLLER = os.environ.get("ENABLE_POLLER", "0") == "1"
 PAGE_SIZE = 10
 
@@ -129,7 +145,8 @@ WELCOME_ADMIN = (
     "📱 /numbers — your ranges and numbers\n"
     "💬 /live — your latest SMS\n"
     "🔍 /search — search your SMS history\n"
-    "📊 /stats — your earnings and top numbers\n\n"
+    "📊 /stats — your earnings and top numbers\n"
+    "⚡ /webhook — your personal fast-OTP webhook URL\n\n"
     "If your own iVAS API key is not saved yet, send it now as a "
     "message — I will delete it after saving."
 )
@@ -345,12 +362,14 @@ async def cmd_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "/search &lt;number or text or OTP&gt; — search your saved SMS.\n"
         "/stats — message counts and top-earning numbers (last 7 days).\n"
         "/balance — your earnings total (from statistics).\n"
+        "/webhook — your personal fast-OTP webhook URL (5-20s).\n"
         "/cancel — stop waiting for an API key.\n"
         "/help — this help.\n\n"
         "Limits: the bot cannot add or remove numbers. Adding is done by "
         "iVAS, removing is done in the iVAS portal (Return button). "
-        "Live SMS arrive through iVAS forwarding; /live and /search "
-        "also fetch fresh data from iVAS when you ask.",
+        "Fast OTPs arrive through the webhook (/webhook) and through "
+        "iVAS forwarding; /live and /search also fetch fresh data "
+        "from iVAS when you ask.",
         parse_mode="HTML",
         reply_markup=_main_menu_keyboard(),
     )
@@ -579,6 +598,46 @@ async def cmd_balance(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     await update.effective_message.reply_text("\n".join(lines), parse_mode="HTML")
 
 
+async def cmd_webhook(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Give the user their personal webhook URL for the fast OTP path.
+
+    Each approved user enables the webhook in THEIR OWN iVAS portal.
+    The URL carries a random per-user token, so iVAS events posted to
+    it can only ever reach that one user. The token is shown ONLY to
+    its owner, here in Telegram, and never in a log.
+    """
+    user = update.effective_user
+    assert user is not None
+    if not _is_approved(user.id):
+        await update.effective_message.reply_text("⏳ Please wait for admin approval first. Use /start.")
+        return
+    try:
+        token = store.get_or_create_webhook_token(user.id)  # type: ignore[union-attr]
+    except Exception as exc:
+        log.warning("Could not create webhook token: %s", type(exc).__name__)
+        await update.effective_message.reply_text("⚠️ Could not create your webhook URL right now. Try again later.")
+        return
+    url = f"{WEBHOOK_BASE_URL}?token={token}"
+    await update.effective_message.reply_text(
+        "⚡ <b>Fast OTP — your personal webhook</b>\n\n"
+        "This is the fastest way to get OTPs (about 5-20 seconds). "
+        "Set it up once in <b>your own</b> iVAS portal:\n\n"
+        "1️⃣ iVAS portal &gt; Developer &gt; Webhooks\n"
+        "2️⃣ Webhook URL — paste this (it is yours alone, do not share it):\n"
+        f"<code>{esc(url)}</code>\n\n"
+        "3️⃣ Tick these events: <b>message.received</b>, "
+        "<b>number.assigned</b>, <b>number.removed</b>\n"
+        "4️⃣ Save. New SMS on your numbers will now reach you here "
+        "in seconds, even when the bot service is asleep.\n\n"
+        "🔐 If this URL ever leaks, send /webhook again after asking "
+        "the admin to delete the old token — a fresh one will be made.\n\n"
+        "Without the webhook, OTPs still arrive through the poller "
+        "(about 10 seconds when the service is awake) and through "
+        "iVAS's own forwarding.",
+        parse_mode="HTML",
+    )
+
+
 async def on_menu_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     assert query is not None
@@ -642,20 +701,23 @@ async def _poll_all_once(app: Application) -> None:
 
 
 async def poller_loop(app: Application) -> None:
-    """On-demand poller.
+    """Fallback poller (the webhook is the primary fast path).
 
     OFF by default (ENABLE_POLLER=1 turns it on, local dev only).
     When off, the loop sleeps until POST /poll-now sets _poll_now,
-    runs exactly one cycle, then sleeps again. When on, it also
-    runs one cycle every POLL_INTERVAL. Render free cannot run a
+    runs exactly one cycle, then sleeps again. When on, it runs one
+    cycle every POLL_INTERVAL (default 10s = 6 requests/min per
+    user, inside the portal limit of 60/min per account; users are
+    staggered 6s apart inside each cycle). Render free cannot run a
     24h poller (15-minute idle sleep, no free background worker),
-    so live SMS must come from iVAS forwarding, not from here.
+    so fast OTPs must come from the webhook / iVAS forwarding,
+    not from polling alone.
     """
     await asyncio.sleep(10)  # let the bot start first
     while True:
         if ENABLE_POLLER:
             await _poll_all_once(app)
-            await asyncio.sleep(max(POLL_INTERVAL, 30))
+            await asyncio.sleep(max(POLL_INTERVAL, 10))
             continue
         # Wait for a /poll-now trigger, checking every 30s so the
         # loop can notice the event without busy-waiting.
@@ -729,6 +791,7 @@ def build_app() -> Application:
     app.add_handler(CommandHandler("search", cmd_search))
     app.add_handler(CommandHandler("stats", cmd_stats))
     app.add_handler(CommandHandler("balance", cmd_balance))
+    app.add_handler(CommandHandler("webhook", cmd_webhook))
     app.add_handler(CallbackQueryHandler(on_approval_button, pattern=r"^(approve|reject):"))
     app.add_handler(CallbackQueryHandler(on_range_button, pattern=r"^rng:"))
     app.add_handler(CallbackQueryHandler(on_menu_button, pattern=r"^menu:"))

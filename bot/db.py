@@ -75,6 +75,46 @@ class Store:
         res = self.client.table("user_ivas_keys").select("api_key_encrypted").eq("telegram_id", telegram_id).execute()
         return res.data[0]["api_key_encrypted"] if res.data else None
 
+    # -- per-user webhook tokens (fast path) -------------------------------
+    def get_or_create_webhook_token(self, telegram_id: int) -> str:
+        """Return this user's personal webhook token, creating one if needed.
+
+        The token is a random secret. It is NOT the user's iVAS key and
+        NOT the Telegram token. Only the owner ever sees it, in Telegram.
+        """
+        import secrets
+
+        res = self.client.table("webhook_tokens").select("token").eq("telegram_id", telegram_id).execute()
+        if res.data:
+            return res.data[0]["token"]
+        token = secrets.token_urlsafe(32)
+        self.client.table("webhook_tokens").insert(
+            {"telegram_id": telegram_id, "token": token}
+        ).execute()
+        return token
+
+    def get_user_id_by_webhook_token(self, token: str) -> int | None:
+        res = self.client.table("webhook_tokens").select("telegram_id").eq("token", token).limit(1).execute()
+        return int(res.data[0]["telegram_id"]) if res.data else None
+
+    def get_owner_by_number(self, ivas_number: str) -> int | None:
+        """Find which bot user owns an iVAS number (via number snapshots)."""
+        if not ivas_number:
+            return None
+        res = (
+            self.client.table("number_snapshots")
+            .select("telegram_id")
+            .eq("ivas_number", ivas_number)
+            .limit(1)
+            .execute()
+        )
+        return int(res.data[0]["telegram_id"]) if res.data else None
+
+    def remove_number_snapshot(self, telegram_id: int, ivas_number: str) -> None:
+        self.client.table("number_snapshots").delete().eq("telegram_id", telegram_id).eq(
+            "ivas_number", ivas_number
+        ).execute()
+
     # -- messages -----------------------------------------------------------
     def message_exists(self, message_id: str) -> bool:
         res = self.client.table("messages").select("id").eq("message_id", message_id).limit(1).execute()
