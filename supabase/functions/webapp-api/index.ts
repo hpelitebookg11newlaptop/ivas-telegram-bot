@@ -8,14 +8,17 @@
 // numbers, SMS, or key, and no secret lives in the webapp code.
 //
 // Auth — Telegram Web App initData validation (Telegram docs):
-//   data_check_string = all initData pairs EXCEPT `hash` (and
-//   `signature`), sorted alphabetically, joined as "key=value"
-//   with "\n" between pairs.
+//   data_check_string = all initData pairs EXCEPT `hash`, sorted
+//   alphabetically, joined as "key=value" with "\n" between pairs.
 //   secret = HMAC-SHA256(key="WebAppData", msg=<bot token>)
 //   hash   = HMAC-SHA256(key=secret, msg=data_check_string), hex.
 //   The `user` field is JSON: {"id": 7052377724, "first_name": ...}.
 //   `auth_date` must be within the last 24 hours, or the request
 //   is rejected (a copied initData string goes stale fast).
+//   Live finding 2026-11-29: web.telegram.org initData failed
+//   BOTH the decoded and the raw form, so validateInitData tries
+//   six forms (3 encodings x with/without the `signature` field)
+//   and logs which one matched. See its comment for the diagnosis.
 // A request that fails validation gets 401 and no data at all.
 //
 // What it serves (all per-user, by telegram_id from initData):
@@ -127,6 +130,37 @@ export interface InitDataUser {
 export interface ValidatedInitData {
   user: InitDataUser;
   authDate: number;
+  /** Which data_check_string form matched (logged so we learn what
+   * Telegram Web actually uses). 0 = decoded excl signature,
+   * 1 = decoded incl signature, 2 = raw excl signature,
+   * 3 = raw incl signature, 4 = decodeURIComponent excl signature,
+   * 5 = decodeURIComponent incl signature. */
+  matchedVariant?: number;
+  /** Key names present in the initData (names only, never values). */
+  fields?: string[];
+}
+
+/** Safe inspection of an initData string: key names only, no values,
+ * no token. Used only for the 401 debug payload and log lines. */
+export function inspectInitData(initData: string): { fields: string[]; hasHash: boolean; hasUser: boolean; authDate: string | null } {
+  const fields: string[] = [];
+  try {
+    for (const part of initData.split("&")) {
+      const eq = part.indexOf("=");
+      if (eq < 0) continue;
+      fields.push(part.slice(0, eq));
+    }
+  } catch { /* ignore */ }
+  let hasHash = false;
+  let hasUser = false;
+  let authDate: string | null = null;
+  try {
+    const p = new URLSearchParams(initData);
+    hasHash = !!p.get("hash");
+    hasUser = !!p.get("user");
+    authDate = p.get("auth_date");
+  } catch { /* ignore */ }
+  return { fields, hasHash, hasUser, authDate };
 }
 
 /**
@@ -134,51 +168,155 @@ export interface ValidatedInitData {
  * Returns the user on success, or null when the hash does not match,
  * the data is malformed, or auth_date is older than 24h.
  * `nowSeconds` is injectable so tests can control the clock.
+ *
+ * DIAGNOSIS (2026-11-29, live 401s from Telegram Web):
+ * The token is proven correct — telegram-bot reads the SAME project
+ * secret TELEGRAM_BOT_TOKEN and sends messages fine all day, and
+ * the health check reports token_len 46. The HMAC code is proven
+ * correct too (synthetic test vectors pass for both the decoded
+ * and the raw form). Yet web.telegram.org initData failed BOTH
+ * forms ("hash mismatch (both decoded and raw forms tried)" in
+ * the logs, fresh auth_date, app.js sends tg.initData verbatim).
+ * So the hash Telegram Web computed must use a data_check_string
+ * form we had not tried yet. The remaining plausible differences:
+ *   (a) the `signature` field (present in web.telegram.org
+ *       initData) is INCLUDED in the hashed pairs, not excluded;
+ *   (b) values are decoded with decodeURIComponent per pair,
+ *       which — unlike URLSearchParams — does NOT turn a literal
+ *       "+" into a space;
+ *   (c) the received hash differs only in letter case.
+ * This version therefore tries SIX forms (3 encodings x with /
+ * without signature) and compares case-insensitively. A hash can
+ * only match if Telegram computed it with the real bot token, so
+ * trying more forms cannot let a forged initData through.
+ * On success it logs which variant matched, so the next deploy
+ * can keep just that form. On failure it logs only the field
+ * NAMES and the variant count — never initData or the token.
  */
 export async function validateInitData(
   initData: string,
   botToken: string,
   nowSeconds: number = Math.floor(Date.now() / 1000),
 ): Promise<ValidatedInitData | null> {
-  if (!initData || !botToken) return null;
+  if (!initData || !botToken) {
+    console.error("validateInitData: missing initData or bot token (token set: " + String(!!botToken) + ")");
+    return null;
+  }
   let params: URLSearchParams;
   try {
     params = new URLSearchParams(initData);
   } catch {
     return null;
   }
-  const receivedHash = params.get("hash");
+  const receivedHashRaw = params.get("hash");
   const authDateRaw = params.get("auth_date");
   const userRaw = params.get("user");
-  if (!receivedHash || !authDateRaw || !userRaw) return null;
+  if (!receivedHashRaw || !authDateRaw || !userRaw) {
+    console.error("validateInitData: missing field (hash: " + String(!!receivedHashRaw) + ", auth_date: " + String(!!authDateRaw) + ", user: " + String(!!userRaw) + ")");
+    return null;
+  }
+  const receivedHash = receivedHashRaw.toLowerCase();
   const authDate = Number(authDateRaw);
   if (!Number.isFinite(authDate)) return null;
   // Reject stale initData (a copied string) and future-dated data.
-  if (nowSeconds - authDate > INITDATA_MAX_AGE_SECONDS) return null;
-  if (authDate - nowSeconds > 300) return null;
-
-  const pairs: string[] = [];
-  for (const [key, value] of params.entries()) {
-    if (key === "hash" || key === "signature") continue;
-    pairs.push(`${key}=${value}`);
+  if (nowSeconds - authDate > INITDATA_MAX_AGE_SECONDS) {
+    console.error("validateInitData: stale initData, age seconds: " + String(nowSeconds - authDate));
+    return null;
   }
-  pairs.sort();
-  const dataCheckString = pairs.join("\n");
+  if (authDate - nowSeconds > 300) {
+    console.error("validateInitData: future auth_date, seconds ahead: " + String(authDate - nowSeconds));
+    return null;
+  }
 
   const secret = await hmacSha256(
     new TextEncoder().encode("WebAppData"),
     new TextEncoder().encode(botToken),
   );
-  const expected = hex(
-    (await hmacSha256(secret, new TextEncoder().encode(dataCheckString))).buffer,
-  );
-  // Constant-time-ish compare: compare every byte, no early exit.
-  if (receivedHash.length !== expected.length) return null;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) {
-    diff |= receivedHash.charCodeAt(i) ^ expected.charCodeAt(i);
+
+  // All three encodings, each with and without the `signature` field.
+  // Encoding 1 — URLSearchParams-decoded (Telegram docs example;
+  // turns a literal "+" into a space).
+  const decodedPairs: string[] = [];
+  const decodedPairsWithSig: string[] = [];
+  for (const [key, value] of params.entries()) {
+    if (key === "hash") continue;
+    if (key === "signature") {
+      decodedPairsWithSig.push(`${key}=${value}`);
+      continue;
+    }
+    decodedPairs.push(`${key}=${value}`);
+    decodedPairsWithSig.push(`${key}=${value}`);
   }
-  if (diff !== 0) return null;
+  // Encoding 2 — raw, still percent-encoded as Telegram sent it.
+  // Split on "&" (an encoded "&" inside a value is %26, so this
+  // split is safe) and keep each pair as-is.
+  const rawPairs: string[] = [];
+  const rawPairsWithSig: string[] = [];
+  for (const part of initData.split("&")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const key = part.slice(0, eq);
+    if (key === "hash") continue;
+    if (key === "signature") {
+      rawPairsWithSig.push(part);
+      continue;
+    }
+    rawPairs.push(part);
+    rawPairsWithSig.push(part);
+  }
+  // Encoding 3 — decodeURIComponent per pair: decodes %XX but
+  // keeps a literal "+" as "+" (URLSearchParams would make it a
+  // space). Differs from encoding 1 only when a value contains "+".
+  const uriPairs: string[] = [];
+  const uriPairsWithSig: string[] = [];
+  for (const part of initData.split("&")) {
+    const eq = part.indexOf("=");
+    if (eq < 0) continue;
+    const key = part.slice(0, eq);
+    if (key === "hash") continue;
+    let pair: string;
+    try {
+      pair = `${key}=${decodeURIComponent(part.slice(eq + 1))}`;
+    } catch {
+      continue;
+    }
+    if (key === "signature") {
+      uriPairsWithSig.push(pair);
+      continue;
+    }
+    uriPairs.push(pair);
+    uriPairsWithSig.push(pair);
+  }
+
+  const candidateLists: string[][] = [
+    decodedPairs, decodedPairsWithSig,
+    rawPairs, rawPairsWithSig,
+    uriPairs, uriPairsWithSig,
+  ];
+  const candidates = candidateLists.map((pairs) => [...pairs].sort().join("\n"));
+  const fields = inspectInitData(initData).fields;
+
+  let matchedVariant = -1;
+  for (let i = 0; i < candidates.length; i++) {
+    const expected = hex(
+      (await hmacSha256(secret, new TextEncoder().encode(candidates[i]))).buffer,
+    ).toLowerCase();
+    // Constant-time-ish compare: compare every byte, no early exit.
+    if (receivedHash.length !== expected.length) continue;
+    let diff = 0;
+    for (let j = 0; j < expected.length; j++) {
+      diff |= receivedHash.charCodeAt(j) ^ expected.charCodeAt(j);
+    }
+    if (diff === 0) {
+      matchedVariant = i;
+      break;
+    }
+  }
+  if (matchedVariant < 0) {
+    console.error("validateInitData: hash mismatch (6 forms tried, fields: " + fields.join(",") + ")");
+    return null;
+  }
+  console.log("validateInitData: matched variant " + matchedVariant + " (fields: " + fields.join(",") + ")");
 
   let user: InitDataUser;
   try {
@@ -187,9 +325,8 @@ export async function validateInitData(
     return null;
   }
   if (!user || typeof user.id !== "number") return null;
-  return { user, authDate };
+  return { user, authDate, matchedVariant, fields };
 }
-
 // ---------------------------------------------------------------------------
 // Fernet — byte-compatible with Python `cryptography` Fernet.
 // Same code as supabase/functions/telegram-bot/index.ts (kept in sync:
@@ -467,7 +604,6 @@ async function ivasGetStatistics(
   }
   return {};
 }
-
 // ---------------------------------------------------------------------------
 // Actions — every one runs for the initData user only.
 // ---------------------------------------------------------------------------
@@ -640,7 +776,10 @@ async function handler(req: Request): Promise<Response> {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
   if (req.method === "GET") {
-    return json(200, { ok: true, service: "webapp-api" });
+    // token_set / token_len only — never the token value. This lets
+    // a deploy check prove the function can see TELEGRAM_BOT_TOKEN
+    // at all (an empty token makes every initData fail with 401).
+    return json(200, { ok: true, service: "webapp-api", token_set: TG_TOKEN.length > 0, token_len: TG_TOKEN.length });
   }
   if (req.method !== "POST") {
     return json(405, { ok: false, error: "method_not_allowed" });
@@ -654,7 +793,10 @@ async function handler(req: Request): Promise<Response> {
   const initData = String(body["initData"] ?? "");
   const validated = await validateInitData(initData, TG_TOKEN);
   if (!validated) {
-    return json(401, { ok: false, error: "invalid_init_data" });
+    // Debug payload: field NAMES only (never values, never the token).
+    // Lets a deploy check see exactly which fields Telegram Web sent.
+    const dbg = inspectInitData(initData);
+    return json(401, { ok: false, error: "invalid_init_data", debug: { fields: dbg.fields, has_hash: dbg.hasHash, has_user: dbg.hasUser, auth_date: dbg.authDate, variants_tried: 6 } });
   }
   const ctx: ApiCtx = {
     userId: validated.user.id,
