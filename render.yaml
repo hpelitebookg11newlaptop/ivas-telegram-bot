@@ -25,9 +25,16 @@ services:
       - key: IVAS_API_KEY_ADMIN
         sync: false
       - key: POLL_INTERVAL_SECONDS
-        value: "60"
+        value: "10"
       - key: ENABLE_POLLER
         value: "0"
       - key: CRON_SECRET
         sync: false
+      - key: WEBHOOK_BASE_URL
+        value: "https://iypahipohifnfikdvojf.supabase.co/functions/v1/ivas-webhook"
       # WEBHOOK_URL: leave unset for long-polling (default).
+      # Fast OTPs come from the Supabase Edge Function webhook, not
+      # from polling: Render free sleeps after 15 min idle, so a 24h
+      # poller cannot run here. Do NOT add an UptimeRobot ping to
+      # keep it awake: 5-minute pings use ~720h/month of the 750h
+      # free allowance, and Render may restart the service anyway.
