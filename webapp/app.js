@@ -200,9 +200,9 @@
       var rows = (r.data && r.data.results) || [];
       if (!rows.length) {
         return showResults("🔍 Search results",
-          '<p class="muted">No saved SMS found for “' + esc(q) + "” yet.</p>');
+          '<p class="muted">No saved SMS found for ' + esc(q) + ' yet.</p>');
       }
-      showResults("🔍 Results for “" + q + "”", rows.map(messageHtml).join(""));
+      showResults("🔍 Results for " + q, rows.map(messageHtml).join(""));
     }).catch(function () { showError("🔍 Search results", friendlyError("server_error")); });
   }
 
