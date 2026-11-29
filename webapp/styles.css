@@ -1,8 +1,11 @@
 /* Fast Forward Mini App — coloured premium UI.
    Colours are REAL here: this is a Web App (plain HTML/CSS), so the
-   buttons can be blue, green and red exactly like the reference
-   screenshot. Telegram's inline-keyboard buttons cannot be coloured
-   — that is why this page exists. */
+   buttons can be blue and green like the reference screenshot.
+   Telegram's inline-keyboard buttons cannot be coloured
+   — that is why this page exists. (The one red button is Remove
+   Range — removing a range from your own panel. It is NOT the
+   reference screenshot's red WITHDRAWAL: this bot has no
+   withdrawal, so there is no withdrawal button here.) */
 
 :root {
   --bg: #0e1621;
@@ -114,6 +117,9 @@ body { min-height: 100vh; }
 .btn-blue:active { background: var(--blue-dark); }
 .btn-green { background: var(--green); }
 .btn-green:active { background: var(--green-dark); }
+/* Red is used ONLY for Remove Range (removing a range from your own
+   panel). It is not the reference screenshot's red WITHDRAWAL —
+   this bot has no withdrawal, so there is no withdrawal button. */
 .btn-red { background: var(--red); }
 .btn-red:active { background: var(--red-dark); }
 .btn-grey { background: var(--grey); }
