@@ -58,6 +58,11 @@ const WEBHOOK_BASE_URL = Deno.env.get("WEBHOOK_BASE_URL") ??
   "https://iypahipohifnfikdvojf.supabase.co/functions/v1/ivas-webhook";
 const TG_WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
 const ENC_KEY_B64 = Deno.env.get("BOT_ENCRYPTION_KEY") ?? "";
+// Mini App URL (GitHub Pages, see DEPLOY-MINIAPP.md). The web_app
+// button in mainMenu() opens it. Telegram inline buttons cannot be
+// coloured — the Mini App is a real HTML page, so its buttons can be.
+const WEBAPP_URL = Deno.env.get("WEBAPP_URL") ??
+  "https://hpelitebookg11newlaptop.github.io/ivas-telegram-bot/webapp/";
 
 const IVAS_BASE = "https://www.ivasms.com/api/v1";
 const IVAS_UA =
@@ -538,6 +543,11 @@ async function tg(method: string, payload: Row): Promise<Row> {
 function mainMenu(): Row {
   return {
     inline_keyboard: [
+      // Mini App — opens the coloured Web App (webapp/). The URL is
+      // the GitHub Pages address from DEPLOY-MINIAPP.md.
+      [
+        { text: "🚀 Open App", web_app: { url: WEBAPP_URL } },
+      ],
       [
         { text: "📱 GET NUMBER", callback_data: "menu:numbers" },
         { text: "🔍 Search Number", callback_data: "menu:search" },
@@ -618,6 +628,7 @@ const WELCOME_BACK =
   WELCOME_CARD +
   "👋 Good to see you again! Your numbers, live SMS and stats are " +
   "waiting below.\n\n" +
+  "🚀 Tap <b>Open App</b> for the coloured Mini App, or use the buttons below.\n\n" +
   "👇 Tap a button below to continue.";
 
 const WELCOME_ADMIN =
