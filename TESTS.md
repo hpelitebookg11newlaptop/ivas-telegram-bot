@@ -71,7 +71,7 @@ credentials. The stored Telegram token and iVAS key are VALID.
 | L2 | Telegram sendMessage to admin chat 7052377724 | ✅ PASS — message_id 278 delivered live from @fastforward69_Bot. |
 | L3 | iVAS GET /numbers with stored key, Bearer + browser User-Agent | ✅ PASS — HTTP 200, `success:true`, 200 Algeria 7778 numbers, rate 0.012. The earlier 403 was Cloudflare Error 1010 blocking Python's default User-Agent, not a bad key. X-API-Key auth returns 401, so Bearer is correct. |
 | L4 | Bot's own `IvasClient` (httpx) against live iVAS | ✅ PASS — get_numbers 3 rows, get_messages 0 rows (none today, matches dashboard), get_statistics success with total_messages 0. Fixed httpx crashing on this VM's `NO_PROXY` (`[::1]`) by sanitising it at import. |
-| L5 | Supabase REST with the stored key | ❌ FAIL — HTTP 401 "Invalid API key" (both with and without browser UA). The surrogate swap works for Telegram and iVAS, so this stored value itself is invalid for project iypahipohifnfikdvojf — most likely the wrong project's key was copied. BLOCKER: needs the correct Secret service_role key from the ivas-telegram-bot project (Settings > API keys). |
+| L5 | Supabase REST with the stored key | ❌ FAIL — HTTP 401 "Invalid API key" (both with and without browser UA). The surrogate swap works for Telegram and iVAS, so this stored value itself is invalid for project iypahipohifnfikdvojf — most likely the wrong project's key was copied. BLOCKER: needs the correct Secret service-role key from the ivas-telegram-bot project (Settings > API keys). |
 | L6 | Supabase schema apply | ⏳ NOT DONE — needs the Supabase dashboard SQL editor (browser task). `sql/schema.sql` was checked by reading only. |
 
 ## Code-only checks (original build)
@@ -148,8 +148,20 @@ python3 -m py_compile bot/*.py
   the Python bot was already proven for telegram-bot, same code.)
 - OTP extraction 7/7 (same helper as telegram-bot).
 - Every `data-action` button in index.html maps to a handler in
-  app.js: numbers, search, stats, live, refer, withdrawal, balance,
-  support (plus webhook via the /webhook flow in the bot).
+  app.js — 8 real menus only: numbers, search, stats, live,
+  balance, webhook, account, support. Refer and WITHDRAWAL were removed
+  2026-11-29 (the reference screenshot was only an example for the
+  coloured look; this bot has no referral system and no wallet/
+  withdrawal, so those buttons do not exist in the app at all).
+  Account was added 2026-11-29: it calls the new `account` action
+  in webapp-api (live iVAS GET /account, older-docs endpoint); a
+  404 from iVAS is returned as `ivas_no_account` and shown honestly
+  in the app instead of faking account info.
+  No dead buttons: each handler calls a real webapp-api action
+  (numbers/range, search, stats, live, balance, account, webhook,
+  or the help panel for support). SUPPORT shows a direct link to
+  message the admin @Dark_Error_69 (https://t.me/Dark_Error_69);
+  the bot's /help text carries the same admin contact.
 - Secret scan clean: no real `sk_live_` value, bot token, or `whsec_`
   value in webapp/, webapp-api, or the changed files.
 - NOT live-tested yet: GitHub Pages serving the page, webapp-api
