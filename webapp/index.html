@@ -25,21 +25,22 @@
        this page can. Every button here is one of this bot's real
        menus — each opens its real job. (The reference screenshot was
        only an example for the coloured look; Refer and WITHDRAWAL
-       from that example are NOT in this bot, so they are not here.) -->
+       from that example are NOT in this bot, so they are not here.)
+       Final menu: My Number, Live SMS, Search Number, Add Range,
+       Remove Range, Support, Join Channel. -->
   <main class="grid" id="menu">
-    <button class="btn btn-blue" data-action="numbers">📱 GET NUMBER</button>
+    <button class="btn btn-blue" data-action="numbers">📱 My Number</button>
+    <button class="btn btn-blue" data-action="live">⚡ Live SMS</button>
     <button class="btn btn-blue" data-action="search">🔍 Search Number</button>
-    <button class="btn btn-green" data-action="stats">📊 TRAFFIC</button>
-    <button class="btn btn-blue" data-action="live">⚡ 2FA ONLINE</button>
-    <button class="btn btn-blue" data-action="balance">💰 Balance</button>
-    <button class="btn btn-green" data-action="webhook">⚡ Webhook</button>
-    <button class="btn btn-blue" data-action="account">👤 Account</button>
-    <button class="btn btn-blue btn-wide" data-action="support">👥 SUPPORT</button>
+    <button class="btn btn-green" data-action="addrange">➕ Add Range</button>
+    <button class="btn btn-red" data-action="removerange">✕ Remove Range</button>
+    <button class="btn btn-blue" data-action="support">👥 Support</button>
+    <a class="btn btn-blue" href="https://t.me/Dark_Error_Channel" target="_blank" rel="noopener">📣 Join Channel</a>
   </main>
 
-  <!-- Search box (shown only for Search Number) -->
+  <!-- Search box (shown only for Search Number — last 24 hours only) -->
   <section class="panel hidden" id="search-panel">
-    <label for="search-input">Search your SMS</label>
+    <label for="search-input">Search your SMS (last 24 hours only)</label>
     <div class="search-row">
       <input id="search-input" type="text" placeholder="Number, sender, text or OTP…" autocomplete="off">
       <button class="btn btn-blue btn-small" id="search-go">🔍 Search</button>
