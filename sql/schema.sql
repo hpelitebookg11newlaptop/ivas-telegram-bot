@@ -96,6 +96,21 @@ create table if not exists public.webhook_tokens (
 );
 
 -- ---------------------------------------------------------------------------
+-- bot_state: per-user transient state for the Supabase-only bot
+-- (supabase/functions/telegram-bot). Edge Functions are stateless, so
+-- "waiting for this user to send their iVAS key" cannot live in
+-- memory the way the old Render bot did (bot/main.py context.user_data).
+-- awaiting_key = true means the next plain-text message from that user
+-- is treated as their iVAS API key (then deleted and encrypted).
+-- ---------------------------------------------------------------------------
+create table if not exists public.bot_state (
+  telegram_id  bigint primary key
+               references public.bot_users (telegram_id) on delete cascade,
+  awaiting_key boolean not null default false,
+  updated_at   timestamptz not null default now()
+);
+
+-- ---------------------------------------------------------------------------
 -- Row Level Security: ON for every table, service-role only.
 -- Supabase service_role bypasses RLS by design; the policies below make
 -- the intent explicit and leave anon / authenticated with zero access.
@@ -105,6 +120,7 @@ alter table public.user_ivas_keys   enable row level security;
 alter table public.messages         enable row level security;
 alter table public.number_snapshots enable row level security;
 alter table public.webhook_tokens   enable row level security;
+alter table public.bot_state        enable row level security;
 
 drop policy if exists "service role only" on public.bot_users;
 create policy "service role only" on public.bot_users
@@ -124,4 +140,8 @@ create policy "service role only" on public.number_snapshots
 
 drop policy if exists "service role only" on public.webhook_tokens;
 create policy "service role only" on public.webhook_tokens
+  for all to service_role using (true) with check (true);
+
+drop policy if exists "service role only" on public.bot_state;
+create policy "service role only" on public.bot_state
   for all to service_role using (true) with check (true);
