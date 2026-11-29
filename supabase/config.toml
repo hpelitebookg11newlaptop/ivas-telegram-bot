@@ -1,0 +1,20 @@
+# Supabase project config for the iVAS Telegram bot.
+# Project: ivas-telegram-bot (iypahipohifnfikdvojf, Singapore).
+#
+# verify_jwt = false for BOTH functions is required:
+#   * telegram-bot: Telegram's webhook POSTs carry no Supabase JWT.
+#     (Optional extra check: TELEGRAM_WEBHOOK_SECRET, sent by Telegram
+#     as X-Telegram-Bot-Api-Secret-Token when set in setWebhook.)
+#   * ivas-webhook: iVAS's webhook POSTs carry only the personal
+#     ?token= and the X-IVAS-Signature header — no Supabase JWT.
+#     (This was also turned OFF in the Dashboard on 2026-11-29 after
+#     the gateway returned 401 UNAUTHORIZED_NO_AUTH_HEADER; this file
+#     makes the setting stick on every future deploy.)
+# Without this, Supabase's gateway rejects both webhooks with 401
+# before the function code ever runs.
+
+[functions.telegram-bot]
+verify_jwt = false
+
+[functions.ivas-webhook]
+verify_jwt = false
