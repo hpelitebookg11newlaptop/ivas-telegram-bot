@@ -282,10 +282,6 @@ async function getOrCreateWebhookToken(telegramId: number): Promise<string> {
   return token;
 }
 
-// Awaiting-key state (the old bot kept this in memory; Edge Functions are
-// stateless, so it lives in the bot_state table added to sql/schema.sql).
-// If the table is missing (schema not re-run yet) the bot still works:
-// a key-like message from an approved user with no saved key is accepted.
 async function getAwaiting(telegramId: number): Promise<boolean> {
   try {
     const rows = (await sb(
@@ -383,13 +379,6 @@ async function getNumbersInRange(telegramId: number, rangeName: string): Promise
   });
   return (await sb("GET", `number_snapshots?${params.toString()}`)) as Row[];
 }
-
-// ---------------------------------------------------------------------------
-// iVAS API — read-only GET, Bearer auth (live-verified 2026-11-29:
-// X-API-Key returns 401). Browser User-Agent is required: Cloudflare
-// returns 403 Error 1010 for a non-browser UA. Tolerates both
-// response shapes (bare list, or dict holding the list).
-// ---------------------------------------------------------------------------
 
 class IvasAuthError extends Error {}
 
@@ -509,10 +498,6 @@ async function ivasGetStatistics(
   return {};
 }
 
-// ---------------------------------------------------------------------------
-// Telegram Bot API
-// ---------------------------------------------------------------------------
-
 async function tg(method: string, payload: Row): Promise<Row> {
   const res = await fetch(`https://api.telegram.org/bot${TG_TOKEN}/${method}`, {
     method: "POST",
@@ -523,28 +508,9 @@ async function tg(method: string, payload: Row): Promise<Row> {
   return data;
 }
 
-// Premium button layout (NUMBER BOT style, adapted to Fast Forward).
-//
-// HONEST LIMIT — Telegram Bot API has NO coloured inline buttons:
-// there is no colour, background, or style field for an
-// InlineKeyboardButton. Any screenshot showing coloured buttons was
-// made with a different client, an image, or editing — the Bot API
-// cannot reproduce it. The premium look here comes from what Telegram
-// DOES allow: a bold welcome card, emoji-prefixed labels, and a clean
-// 2-column keyboard. Do not promise users coloured buttons.
-//
-// Button map (labels are new, the actions are unchanged):
-//   📱 GET NUMBER     -> /numbers   (ranges + numbers)
-//   🔍 Search Number  -> /search    (SMS history search)
-//   📊 TRAFFIC        -> /stats     (last 7 days)
-//   ⚡ 2FA ONLINE     -> /live      (latest SMS / OTPs)
-//   💰 Balance        -> /balance   (last 30 days earnings)
-//   🆘 SUPPORT        -> /help      (help + limits)
 function mainMenu(): Row {
   return {
     inline_keyboard: [
-      // Mini App — opens the coloured Web App (webapp/). The URL is
-      // the GitHub Pages address from DEPLOY-MINIAPP.md.
       [
         { text: "🚀 Open App", web_app: { url: WEBAPP_URL } },
       ],
@@ -559,6 +525,9 @@ function mainMenu(): Row {
       [
         { text: "💰 Balance", callback_data: "menu:balance" },
         { text: "🆘 SUPPORT", callback_data: "menu:help" },
+      ],
+      [
+        { text: "👤 Account", callback_data: "menu:account" },
       ],
     ],
   };
@@ -594,15 +563,6 @@ async function answerCallback(callbackId: string, text?: string): Promise<void> 
   });
 }
 
-// ---------------------------------------------------------------------------
-// Welcome messages — same wording as the old Render bot
-// ---------------------------------------------------------------------------
-
-// Premium welcome card — same card for every user, then the text that
-// fits them (new / returning / admin). The card mirrors the NUMBER BOT
-// reference: a bold title, one line telling the user to choose below,
-// and a "Premium OTP Service" tagline. Telegram renders bold + emoji;
-// it does not render coloured buttons or a coloured card background.
 const WELCOME_CARD =
   "✨ <b>Welcome to Fast Forward</b> ✨\n" +
   "Choose an option below to continue using the bot.\n" +
@@ -643,6 +603,7 @@ const WELCOME_ADMIN =
   "⚡ 2FA ONLINE — your latest SMS\n" +
   "🔍 Search Number — search your SMS history\n" +
   "📊 TRAFFIC — your earnings and top numbers\n" +
+  "👤 Account — your iVAS account info\n" +
   "⚡ /webhook — your personal fast-OTP webhook URL\n\n" +
   "If your own iVAS API key is not saved yet, send it now as a " +
   "message — I will delete it after saving.\n\n" +
@@ -655,19 +616,17 @@ const HELP_TEXT =
   "/search &lt;number or text or OTP&gt; — search your saved SMS.\n" +
   "/stats — message counts and top-earning numbers (last 7 days).\n" +
   "/balance — your earnings total (from statistics).\n" +
+  "/account — your iVAS account info.\n" +
   "/webhook — your personal fast-OTP webhook URL (5-20s).\n" +
   "/cancel — stop waiting for an API key.\n" +
   "/help — this help.\n\n" +
+  "🆘 <b>Support:</b> message the admin @Dark_Error_69 — " +
+  "https://t.me/Dark_Error_69\n\n" +
   "Limits: the bot cannot add or remove numbers. Adding is done by " +
   "iVAS, removing is done in the iVAS portal (Return button). " +
   "Fast OTPs arrive through the webhook (/webhook) and through " +
   "iVAS's own forwarding; /live and /search also fetch fresh data " +
   "from iVAS when you ask.";
-
-// ---------------------------------------------------------------------------
-// Per-update context: one object for messages and callback queries, so
-// every handler works the same in both cases.
-// ---------------------------------------------------------------------------
 
 interface Ctx {
   userId: number;
@@ -728,7 +687,6 @@ async function isApproved(telegramId: number): Promise<boolean> {
   return user?.["status"] === "approved";
 }
 
-/** Decrypt this user's saved iVAS key, or null if there is none / it is unreadable. */
 async function getIvasKey(telegramId: number): Promise<string | null> {
   const token = await getKeyEncrypted(telegramId);
   if (!token) return null;
@@ -739,7 +697,6 @@ async function getIvasKey(telegramId: number): Promise<string | null> {
   }
 }
 
-/** Shared guard: approved user + saved key. Replies with the reason when it fails. */
 async function requireKey(ctx: Ctx): Promise<string | null> {
   if (!(await isApproved(ctx.userId))) {
     await ctx.reply("⏳ Please wait for admin approval first. Use /start.");
@@ -773,10 +730,6 @@ function formatMessageRow(m: Row): string {
   );
 }
 
-// ---------------------------------------------------------------------------
-// Commands
-// ---------------------------------------------------------------------------
-
 async function cmdStart(ctx: Ctx): Promise<void> {
   const { user, created } = await upsertUser(ctx.userId, ctx.username, ctx.firstName);
   if (isAdmin(ctx.userId)) {
@@ -792,9 +745,6 @@ async function cmdStart(ctx: Ctx): Promise<void> {
     await ctx.reply("🚫 Your access to this bot has been blocked by the admin.");
   } else {
     await ctx.reply(WELCOME_NEW);
-    // Notify the admin only once per request: only when the row was
-    // just created (the old bot used in-memory state for this; the
-    // Edge Function is stateless, so "just created" is the signal).
     if (created) {
       const name = esc(ctx.firstName ?? ctx.username ?? String(ctx.userId));
       await sendMessage(
@@ -1001,10 +951,49 @@ async function cmdBalance(ctx: Ctx): Promise<void> {
   }
   if (!found) lines.push("iVAS did not return an earnings total for this period.");
   lines.push(
-    "\nNote: the current iVAS API docs have no /account endpoint, " +
-      "so there is no live wallet-balance field to show. The exact " +
-      "balance is in the iVAS portal dashboard.",
+    "\nNote: the exact wallet balance is in the iVAS portal dashboard. " +
+      "/account shows whatever account info the iVAS API returns.",
   );
+  await ctx.reply(lines.join("\n"));
+}
+
+async function cmdAccount(ctx: Ctx): Promise<void> {
+  const key = await requireKey(ctx);
+  if (!key) return;
+  let payload: unknown;
+  try {
+    payload = await ivasGet(key, "/account");
+  } catch (e) {
+    if (e instanceof IvasAuthError) {
+      await setAwaiting(ctx.userId, true);
+      await ctx.reply("⚠️ iVAS rejected your API key (401/403). Please send a new key.");
+    } else if (e instanceof Error && /404/.test(e.message)) {
+      await ctx.reply(
+        "ℹ️ iVAS has no /account endpoint in the current API docs " +
+          "(it was in an older version). Your numbers, stats and " +
+          "earnings are under /numbers, /stats and /balance.",
+      );
+    } else {
+      await ctx.reply("⚠️ iVAS did not answer. Please try again in a minute.");
+    }
+    return;
+  }
+  let account: Row = {};
+  if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+    const obj = payload as Row;
+    account = (obj["data"] && typeof obj["data"] === "object") ? (obj["data"] as Row) : obj;
+  }
+  const keys = Object.keys(account);
+  if (!keys.length) {
+    await ctx.reply("👤 <b>My iVAS Account</b>\n\niVAS returned no account info for this key.");
+    return;
+  }
+  const lines = ["👤 <b>My iVAS Account</b>"];
+  for (const k of keys) {
+    const v = account[k];
+    if (v == null) continue;
+    lines.push(`${esc(k)}: <b>${esc(typeof v === "object" ? JSON.stringify(v) : v)}</b>`);
+  }
   await ctx.reply(lines.join("\n"));
 }
 
@@ -1038,10 +1027,6 @@ async function cmdWebhook(ctx: Ctx): Promise<void> {
       "forwarding and through /live (fresh iVAS check on demand).",
   );
 }
-
-// ---------------------------------------------------------------------------
-// Callback queries + plain-text messages
-// ---------------------------------------------------------------------------
 
 async function onApprovalButton(ctx: Ctx, data: string): Promise<void> {
   await ctx.answer();
@@ -1111,18 +1096,16 @@ async function onMenuButton(ctx: Ctx, data: string): Promise<void> {
   else if (action === "live") await cmdLive(ctx);
   else if (action === "stats") await cmdStats(ctx);
   else if (action === "balance") await cmdBalance(ctx);
+  else if (action === "account") await cmdAccount(ctx);
   else if (action === "help") await cmdHelp(ctx);
   else if (action === "search") {
     await ctx.edit("Send: /search <number or text or OTP>\nExample: /search 213777800001");
   }
 }
 
-/** Plain text: an iVAS API key being sent, or a stray message. */
 async function handleTextMessage(ctx: Ctx, text: string, messageId?: number): Promise<void> {
   const awaiting = await getAwaiting(ctx.userId);
   const hasKey = (await getKeyEncrypted(ctx.userId)) !== null;
-  // Accept a key when the bot is waiting for one, when an approved user
-  // has no key yet, or when the text is shaped like an iVAS key.
   const looksKey = text.length >= 20 && /^[A-Za-z0-9_\-.:]+$/.test(text);
   if (!awaiting && !(!hasKey && (await isApproved(ctx.userId))) && !looksKey) {
     await ctx.reply(
@@ -1137,7 +1120,6 @@ async function handleTextMessage(ctx: Ctx, text: string, messageId?: number): Pr
   }
   const key = text.trim();
   await setAwaiting(ctx.userId, false);
-  // Delete the message that contains the key, so it is not left in chat.
   if (messageId) await deleteMessage(ctx.chatId, messageId);
   if (key.length < 20) {
     await setAwaiting(ctx.userId, true);
@@ -1160,10 +1142,6 @@ async function handleTextMessage(ctx: Ctx, text: string, messageId?: number): Pr
   );
 }
 
-// ---------------------------------------------------------------------------
-// Dispatcher + HTTP entry point
-// ---------------------------------------------------------------------------
-
 async function handleUpdate(update: Row): Promise<void> {
   if (update["message"]) {
     const msg = update["message"] as Row;
@@ -1180,6 +1158,7 @@ async function handleUpdate(update: Row): Promise<void> {
       else if (cmd === "search") await cmdSearch(ctx, args.join(" "));
       else if (cmd === "stats") await cmdStats(ctx);
       else if (cmd === "balance") await cmdBalance(ctx);
+      else if (cmd === "account") await cmdAccount(ctx);
       else if (cmd === "webhook") await cmdWebhook(ctx);
       else await ctx.reply("Unknown command. Use /help to see what I can do.");
     } else if (text) {
@@ -1212,8 +1191,6 @@ async function handler(req: Request): Promise<Response> {
   if (req.method !== "POST") {
     return new Response("method not allowed", { status: 405 });
   }
-  // Telegram webhook secret (set as secret_token in setWebhook). If it is
-  // configured, a request without the matching header is not from Telegram.
   if (TG_WEBHOOK_SECRET) {
     const got = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
     if (got !== TG_WEBHOOK_SECRET) {
@@ -1229,8 +1206,6 @@ async function handler(req: Request): Promise<Response> {
   try {
     await handleUpdate(update);
   } catch (e) {
-    // Never fail the webhook with a 500: Telegram would retry the update.
-    // The user already got (or will get) an error message from the handler.
     console.error("handleUpdate failed:", e instanceof Error ? e.message : String(e));
   }
   return new Response("ok", { status: 200 });
