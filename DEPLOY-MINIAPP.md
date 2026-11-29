@@ -14,9 +14,13 @@ The reference screenshot's blue/green/red buttons cannot be made
 with the Bot API. A Mini App (Telegram Web App) is a real HTML page
 opened inside Telegram, so its buttons CAN be coloured with CSS.
 That is what this is: `webapp/index.html` + `styles.css` + `app.js`,
-a static page with the screenshot's layout — GET NUMBER (blue),
-Search Number (blue), TRAFFIC (green), 2FA ONLINE (blue), Refer
-(green), WITHDRAWAL (red), Balance (blue), SUPPORT (blue, full width).
+a static page with the screenshot's coloured look — but ONLY this
+bot's real menus: GET NUMBER (blue), Search Number (blue),
+TRAFFIC (green), 2FA ONLINE (blue), Balance (blue), Webhook
+(green), Account (blue), SUPPORT (blue, full width). The screenshot was ONLY an
+example for the colours; its Refer and WITHDRAWAL menus are NOT
+copied — this bot has no referral system and no wallet/withdrawal,
+so those buttons do not exist in the app.
 
 ## 0. What the Mini App is
 
@@ -26,13 +30,17 @@ Search Number (blue), TRAFFIC (green), 2FA ONLINE (blue), Refer
   It validates Telegram `initData` server-side (HMAC with the bot
   token, `auth_date` within 24h) on EVERY request and returns only
   that user's own data. Actions: `me`, `numbers`, `range`, `live`,
-  `search`, `stats`, `balance`, `webhook`. No new tables — it uses
+  `search`, `stats`, `balance`, `account`, `webhook`. No new tables — it uses
   the existing 6 tables. No secret is in the webapp code.
-- **Honest limits, shown in the app itself:**
-  - Refer: there is no referral reward system — the button explains
-    that and points at the bot to invite friends.
-  - WITHDRAWAL: there is no wallet or payment in this bot — the
-    button says plainly that withdrawal is not available.
+- **Menus — only the bot's real ones (8):** GET NUMBER, Search
+  Number, TRAFFIC, 2FA ONLINE, Balance, Webhook, Account, SUPPORT. Each
+  button does its real job (see the button list above). Account calls
+  live iVAS GET /account (older-docs endpoint — the current docs list
+  only /numbers, /messages, /statistics); if iVAS answers 404 the app
+  says so honestly instead of faking account info. Refer and
+  WITHDRAWAL from the reference screenshot are NOT in the app:
+  the screenshot was only an example for the coloured look, and
+  this bot has no referral system and no wallet/withdrawal.
 - **Bot change:** `supabase/functions/telegram-bot/index.ts`
   `mainMenu()` gained a top row: `🚀 Open App` (a `web_app` button
   pointing at the GitHub Pages URL below). The old inline buttons
@@ -128,17 +136,25 @@ supabase functions deploy telegram-bot --project-ref iypahipohifnfikdvojf
 1. Send `/start` — the reply must now show **🚀 Open App** as the
    first button, above GET NUMBER.
 2. Tap **Open App** — the Mini App must open, show your name, and
-   show the coloured buttons (blue / green / red).
+   show the coloured buttons (blue / green — no red button, since
+   the reference's red WITHDRAWAL was only an example).
 3. Tap **GET NUMBER** — your ranges must appear in seconds
    (200 numbers, ALGERIA 7778 for the admin).
 4. Tap a range — its numbers list, with a Copy button per number.
 5. Tap **2FA ONLINE** — latest SMS (or "No SMS yet today").
 6. Tap **Search Number**, type part of a number — results appear.
 7. Tap **TRAFFIC** and **Balance** — stats/earnings appear.
-8. Tap **WITHDRAWAL** — it must say plainly that withdrawal is not
-   available (no fake payment screen).
-9. Tap **Refer** — it must say there is no referral system yet.
-10. Tap **SUPPORT** — help text with a link back to the bot.
+8. Tap **Webhook** — your personal fast-OTP webhook URL appears,
+   with a Copy button.
+9. Tap **Account** — your iVAS account info appears (or the honest
+   note that iVAS has no /account endpoint in the current docs).
+10. Tap **SUPPORT** — help text with a direct link to message the
+    admin @Dark_Error_69 (https://t.me/Dark_Error_69) and a link
+    back to the bot.
+11. Confirm there is NO Refer button and NO WITHDRAWAL button
+    anywhere in the app — those were example menus only.
+12. In the bot chat, tap **👤 Account** and send `/account` — same
+    account info (or the same honest note) as in the Mini App.
 
 ## 8. Troubleshooting
 
