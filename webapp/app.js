@@ -7,16 +7,21 @@
  *
  * API: POST https://iypahipohifnfikdvojf.supabase.co/functions/v1/webapp-api
  *   body: { initData, action, params }
- *   actions: me, numbers, list_ranges, range, live, search,
- *            add_range, remove_range
+ *   actions: me, numbers, range, live, search
  *
- * Final menu (7): My Number (numbers), Live SMS (live),
- *   Search Number (search, last 24 hours only), Add Range
- *   (add_range), Remove Range (remove_range), Support (support),
+ * Final menu (5): My Number (numbers), Live SMS (live),
+ *   Search Number (search, last 24 hours only), Support (support),
  *   Join Channel (plain link to https://t.me/Dark_Error_Channel).
  * Chat bot commands (/numbers, /live, /search, /stats, /help,
- * /account, /balance, /webhook) are unchanged — only this menu
- * changed.
+ * /account, /balance, /webhook) are unchanged.
+ *
+ * NOTE (2026-11-29): Add Range / Remove Range were REMOVED from
+ * this app and from the bot. The LIBYA 2188 test proved the bot
+ * cannot add or remove anything in the real iVAS panel — iVAS has
+ * no add/remove API. Ranges are added in the iVAS portal
+ * (Test numbers + Add) and removed there (My numbers — select the
+ * numbers and Return All). Only menus that read the real iVAS
+ * panel stay here.
  */
 
 (function () {
@@ -86,9 +91,6 @@
     if (code === "empty_query") {
       return "Type something to search for first.";
     }
-    if (code === "empty_range") {
-      return "Type a range name first (for example: ALGERIA 7778).";
-    }
     return "⚠️ Something went wrong. Please try again.";
   }
 
@@ -119,15 +121,13 @@
       if (!(d.ranges || []).length) {
         return showResults("📱 My Number",
           '<p class="muted">You have no ranges in your panel yet. ' +
-          "Ranges iVAS allocates appear here automatically — or tap " +
-          "<b>Add Range</b> to add a range name yourself.</p>");
+          "Ranges iVAS allocates appear here automatically.</p>");
       }
       var html = "<p>You have <b>" + esc(d.total) + "</b> numbers in <b>" +
         esc((d.ranges || []).length) + "</b> ranges. Tap a range to see its numbers:</p>";
       (d.ranges || []).forEach(function (rg) {
         html += '<button class="btn btn-blue range-btn" data-range="' + esc(rg.name) + '">' +
-          esc(rg.name) + " (" + esc(rg.count) + ")" +
-          (rg.custom ? " • custom" : "") + "</button>";
+          esc(rg.name) + " (" + esc(rg.count) + ")" + "</button>";
       });
       showResults("📱 My Number", html);
       bindRangeButtons();
@@ -201,82 +201,6 @@
     }).catch(function () { showError("🔍 Search results", friendlyError("server_error")); });
   }
 
-  /* ---- Add Range: type a range name, add it to your own panel.
-     The name is stored per user; My Number shows the LIVE iVAS
-     count for it (0 if iVAS has no numbers under that name).
-     Adding a name you hid before un-hides it. The bot cannot
-     allocate a range — iVAS does that, and new iVAS ranges appear
-     in My Number automatically. ---- */
-
-  function doAddRange() {
-    showResults("➕ Add Range",
-      '<p>Type a range name to add it to your panel (for example: ' +
-      "<b>ALGERIA 7778</b>).</p>" +
-      '<div class="search-row">' +
-      '<input id="addrange-input" type="text" placeholder="Range name…" autocomplete="off">' +
-      '<button class="btn btn-green btn-small" id="addrange-go">➕ Add</button>' +
-      "</div>" +
-      '<p class="muted small">The panel will show how many numbers iVAS ' +
-      "currently has for that name (0 if none). iVAS allocates ranges — " +
-      "the bot cannot create one; new iVAS ranges appear in My Number on their own.</p>");
-    var input = document.getElementById("addrange-input");
-    input.focus();
-    document.getElementById("addrange-go").addEventListener("click", function () {
-      var name = input.value.trim();
-      if (!name) return showError("➕ Add Range", friendlyError("empty_range"));
-      showLoading("➕ Add Range");
-      api("add_range", { range: name }).then(function (r) {
-        if (!r.ok) return showError("➕ Add Range", friendlyError(r.error));
-        showResults("➕ Add Range",
-          '<div class="notice green"><b>' + esc(name) + "</b> added to your panel.</div>" +
-          '<p><a href="#" id="addrange-goto">Open My Number →</a></p>');
-        document.getElementById("addrange-goto").addEventListener("click", function (e) {
-          e.preventDefault();
-          doNumbers();
-        });
-      }).catch(function () { showError("➕ Add Range", friendlyError("server_error")); });
-    });
-    input.addEventListener("keydown", function (e) {
-      if (e.key === "Enter") document.getElementById("addrange-go").click();
-    });
-  }
-
-  /* ---- Remove Range: list every range in the panel with an X.
-     X on a live iVAS range only HIDES it from the panel — the
-     numbers stay in the iVAS account. X on a custom range deletes
-     that custom range. Add Range can bring a hidden range back. ---- */
-
-  function doRemoveRange() {
-    showLoading("✕ Remove Range");
-    api("list_ranges").then(function (r) {
-      if (!r.ok) return showError("✕ Remove Range", friendlyError(r.error));
-      var ranges = (r.data && r.data.ranges) || [];
-      if (!ranges.length) {
-        return showResults("✕ Remove Range",
-          '<p class="muted">No ranges in your panel to remove.</p>');
-      }
-      var html = "<p>Tap ✕ beside a range to remove it from your panel:</p>";
-      ranges.forEach(function (rg) {
-        html += '<div class="row"><span class="num">' + esc(rg.name) + " (" + esc(rg.count) + ")" +
-          (rg.custom ? " • custom" : "") + '</span> ' +
-          '<button class="btn btn-grey btn-small" data-remove-range="' + esc(rg.name) +
-          '">✕ Remove</button></div>';
-      });
-      html += '<p class="muted small">Removing only hides the range from this ' +
-        "panel — the numbers stay in your iVAS account. Add Range can bring a hidden range back.</p>";
-      showResults("✕ Remove Range", html);
-      resultsBody.querySelectorAll("[data-remove-range]").forEach(function (b) {
-        b.addEventListener("click", function () {
-          var name = b.getAttribute("data-remove-range");
-          api("remove_range", { range: name }).then(function (r2) {
-            if (!r2.ok) return showError("✕ Remove Range", friendlyError(r2.error));
-            doRemoveRange();
-          }).catch(function () { showError("✕ Remove Range", friendlyError("server_error")); });
-        });
-      });
-    }).catch(function () { showError("✕ Remove Range", friendlyError("server_error")); });
-  }
-
   /* ---- Support: opens help with a direct link to the admin.
      Tapping the admin's name opens the admin's inbox. ---- */
 
@@ -326,8 +250,6 @@
       searchPanel.scrollIntoView({ behavior: "smooth", block: "start" });
     },
     live: doLive,
-    addrange: doAddRange,
-    removerange: doRemoveRange,
     support: doSupport,
   };
 
