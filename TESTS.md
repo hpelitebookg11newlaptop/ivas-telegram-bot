@@ -1,5 +1,38 @@
 # TESTS.md — checks run
 
+## Supabase-only rebuild, 2026-11-29 (NO Render — telegram-bot Edge Function + premium buttons)
+
+New function `supabase/functions/telegram-bot/index.ts` replaces the
+Render long-polling bot (`bot/main.py`, now marked DEPRECATED). The
+`ivas-webhook` function is untouched. All checks below are code-only
+(the harness lives in /tmp, not shipped) — nothing here is deployed
+live yet; see DEPLOY-SUPABASE-ONLY.md.
+
+| # | Check | Result |
+|---|-------|--------|
+| B1 | `python3 -m py_compile bot/*.py` after the deprecation banner edit | ✅ PASS — all 5 Python files compile |
+| B2 | TypeScript parse: Node `stripTypeScriptTypes` + `node --check` on the stripped output, both functions | ✅ PASS — `telegram-bot/index.ts` and `ivas-webhook/index.ts` parse cleanly (plain `node --check` is invalid for TS, and `Deno` does not exist in Node — both expected) |
+| B3 | OTP extraction, 7 cases (same set as the Python checks) | ✅ PASS — 7/7, in the TS function itself |
+| B4 | Fernet cross-compat with Python `cryptography`: TS decrypts a Python-made token; Python decrypts a TS-made token; wrong key rejected | ✅ PASS — byte-compatible both ways. Two bugs found and fixed by this check: (1) WebCrypto AES-CBC already strips PKCS#7 padding, so manual unpad failed with "bad padding" — removed; (2) TS `b64urlEncode` stripped `=` padding, which Python rejects with "Incorrect padding" — padding is now kept |
+| B5 | Mocked end-to-end handler test (Node, Deno stub, mocked fetch for Telegram + Supabase PostgREST + iVAS), 39 assertions | ✅ PASS — 39/39: GET health; admin /start (premium card + 6 new buttons, 2 cols × 3 rows); new-user /start pending + admin notified once, repeat /start does not re-notify; pending /numbers blocked; approve callback approves + DMs user; key message deleted + saved encrypted + decrypts to the sent key; /numbers range buttons + snapshots; range pagination edits the message; /live shows OTP + dedupe (2 calls, 1 saved row); /search finds it; /webhook personal URL; menu 2FA ONLINE routes to /live; /cancel; stray text not treated as a key. One harness mock bug found and fixed (empty `on_conflict` merged a new user into the admin row) — the function itself was correct |
+| B6 | Premium buttons: labels GET NUMBER / Search Number / TRAFFIC / 2FA ONLINE / Balance / SUPPORT map to the existing menu callbacks (`menu:numbers/search/stats/live/balance/help`); all commands still work | ✅ PASS — routing covered by B5; welcome card says "Welcome to Fast Forward / Choose an option below / Premium OTP Service" |
+| B7 | Honest Telegram limit: no colour claim anywhere in code or README — inline buttons have no colour field in the Bot API. Premium look = bold card + emoji labels + 2-column layout | ✅ PASS — the code comment and README say this explicitly |
+| B8 | Secret scan of every shipped file (incl. the new function, config.toml, DEPLOY-SUPABASE-ONLY.md) | ✅ PASS — no real `sk_live_` value, no Telegram token value, no `whsec_` value |
+| B9 | `supabase/config.toml` parses as TOML and sets `verify_jwt = false` for both `telegram-bot` and `ivas-webhook` | ✅ PASS |
+| B10 | `sql/schema.sql` adds `bot_state` (idempotent `CREATE TABLE IF NOT EXISTS` + RLS service-role-only policy) | ✅ PASS by reading; needs the SQL Editor run in the ivas-telegram-bot project |
+
+## NOT tested live (Supabase-only bot — needs deployment)
+
+- `supabase functions deploy telegram-bot` + secrets + `setWebhook`
+  (needs the laptop terminal + browser; see DEPLOY-SUPABASE-ONLY.md).
+- BOT_ENCRYPTION_KEY copy from Render env — the Fernet check (B4)
+  proves the format is compatible, but only the real Render value
+  decrypts the real saved keys. A wrong value fails at runtime with
+  an HMAC mismatch and every user must re-send their key.
+- A real incoming SMS end to end through the new bot (webhook path
+  already verified live 2026-11-29 17:54, HTTP 200, Active).
+- Render suspend after the Supabase bot answers /start.
+
 ## Speed upgrade, 2026-11-29 (webhook fast path + 10s poller)
 
 | # | Check | Result |

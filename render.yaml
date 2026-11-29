@@ -1,3 +1,9 @@
+# DEPRECATED — kept as a fallback only. The live bot is now the
+# Supabase Edge Function (supabase/functions/telegram-bot), deployed
+# per DEPLOY-SUPABASE-ONLY.md. Suspend (then optionally delete) the
+# Render service ivas-telegram-bot-opde after the Supabase bot
+# answers /start, or long-polling and the webhook fight over updates.
+# Rollback only: delete the Telegram webhook, then resume this service.
 # Render free web service for the iVAS Telegram bot.
 # Deploy: Render Dashboard > New > Web Service > connect this repo/folder,
 # or use the Blueprint below. All secrets are set in Render > Environment
