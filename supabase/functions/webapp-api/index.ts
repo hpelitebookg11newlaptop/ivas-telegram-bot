@@ -26,6 +26,10 @@
 //   search   — search saved SMS (messages table, this user only)
 //   stats    — last 7 days statistics (live iVAS)
 //   balance  — last 30 days earnings (live iVAS)
+//   account  — account info (live iVAS GET /account — from the
+//               older API docs; the current docs list only
+//               /numbers, /messages, /statistics, so a 404 here
+//               is reported honestly as ivas_no_account, not faked)
 //   webhook  — the user's personal fast-OTP webhook URL
 //
 // Security:
@@ -574,6 +578,29 @@ async function doAction(action: string, params: Row, ctx: ApiCtx): Promise<Row> 
     if (action === "live") {
       const msgs = await ivasGetMessages(key, 10);
       return { messages: msgs.map(publicMessage) };
+    }
+    if (action === "account") {
+      // GET /account — from the older iVAS API docs only; the
+      // current docs list only /numbers, /messages, /statistics.
+      // A 404 is honest, not faked: the app shows that iVAS has
+      // no /account endpoint in the current docs.
+      try {
+        const payload = await ivasGet(key, "/account");
+        let account: Row = {};
+        if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+          const obj = payload as Row;
+          account = (obj["data"] && typeof obj["data"] === "object")
+            ? (obj["data"] as Row)
+            : obj;
+        }
+        return { account };
+      } catch (e) {
+        if (e instanceof IvasAuthError) return { ok: false, error: "ivas_auth" };
+        if (e instanceof Error && /404/.test(e.message)) {
+          return { ok: false, error: "ivas_no_account" };
+        }
+        return { ok: false, error: "ivas_error" };
+      }
     }
     if (action === "stats" || action === "balance") {
       const days = action === "stats" ? 7 : 30;
